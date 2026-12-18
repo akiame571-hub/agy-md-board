@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="md-board-frame-origin" content="">
+  <title>Markdown 小黑板</title>
+  <!-- styles -->
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="browser-icon" viewBox="0 0 24 24">
+      <rect x="2.5" y="4" width="19" height="16" rx="2.5"/>
+      <path d="M14 4v16M6 12h5m-2.5-2.5L11 12l-2.5 2.5"/>
+    </symbol>
+    <symbol id="link-icon" viewBox="0 0 24 24">
+      <path d="m9 15 6-6m-4-3 2.2-2.2a5 5 0 0 1 7 7L18 13m-5 5-2.2 2.2a5 5 0 0 1-7-7L6 11"/>
+    </symbol>
+  </svg>
+  <header>
+    <nav aria-label="小黑板工具栏">
+      <form id="jump" role="search">
+        <button id="home" type="button" title="首页" aria-label="首页">
+          <svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2Z"/></svg>
+          <span class="long">首页</span>
+        </button>
+        <div class="address">
+          <input id="target" type="text" aria-label="链接或短 ID" placeholder="粘贴链接或短 ID..." autocomplete="off" spellcheck="false">
+          <button type="submit" title="打开笔记" aria-label="打开笔记">
+            <svg viewBox="0 0 24 24"><path d="M20 5v10H4m5-5-5 5 5 5"/></svg>
+          </button>
+        </div>
+      </form>
+      <div class="actions">
+        <button id="browser" class="accent" title="侧边栏浏览器打开" aria-label="侧边栏浏览器打开" hidden>
+          <svg><use href="#browser-icon"/></svg><span><span class="full">侧边栏</span>浏览器<span class="full">打开</span></span>
+        </button>
+        <button id="attach" title="注入对话" aria-label="注入对话" hidden>
+          <svg viewBox="0 0 24 24"><path d="M21 11.5 11.6 21a6 6 0 0 1-8.5-8.5L13 2.6a4 4 0 0 1 5.7 5.7l-9.9 9.9a2 2 0 0 1-2.8-2.9l9-9"/></svg>
+          <span class="full">注入对话</span>
+        </button>
+        <button id="send" title="发送给对话" aria-label="发送给对话" hidden>
+          <svg viewBox="0 0 24 24"><path d="M21 3 3 10l7 4 4 7 7-18Zm-11 11L21 3"/></svg>
+        </button>
+        <button id="copy" title="复制链接" aria-label="复制链接" hidden>
+          <svg><use href="#link-icon"/></svg><span class="long">复制链接</span>
+        </button>
+        <span class="divider"></span>
+        <button id="history" title="历史" aria-label="历史" aria-expanded="false" aria-controls="history-panel">
+          <svg viewBox="0 0 24 24"><path d="M3 4v5h5M3 9a9 9 0 1 1 .8 8M12 7v5l3 2"/></svg>
+          <span class="long">历史</span>
+        </button>
+        <button id="settings" title="设置" aria-label="设置" aria-expanded="false" aria-controls="settings-panel">
+          <svg viewBox="0 0 24 24"><path d="m10 2-.6 2.4-2 .9-2.2-1-2.1 3.5 1.8 1.8v4.8l-1.8 1.8 2.1 3.5 2.2-1 2 .9L10 22h4l.6-2.4 2-.9 2.2 1 2.1-3.5-1.8-1.8V9.6l1.8-1.8-2.1-3.5-2.2 1-2-.9L14 2Z"/><circle cx="12" cy="12" r="3.5"/></svg>
+          <span class="long">设置</span>
+        </button>
+      </div>
+    </nav>
+    <section id="history-panel" class="popover" aria-label="历史记录" hidden>
+      <div class="panel-top">
+        <h2>历史记录</h2>
+        <button id="clear" class="subtle">清空历史</button>
+      </div>
+      <ul id="entries"></ul>
+      <p id="empty">暂无历史记录</p>
+    </section>
+    <form id="settings-panel" class="popover" hidden>
+      <label for="base-url">小黑板站点地址</label>
+      <input id="base-url" type="url" placeholder="https://md.example.com" spellcheck="false" required>
+      <div class="panel-bottom">
+        <button id="cancel" class="subtle" type="button">取消</button>
+        <button id="save" class="primary" type="submit">保存</button>
+      </div>
+    </form>
+  </header>
+  <main>
+    <iframe id="board-frame" title="Markdown 小黑板" allow="clipboard-read; clipboard-write" hidden></iframe>
+    <section id="onboarding" class="centered" hidden>
+      <form id="connect-site" class="card">
+        <div class="brand" aria-hidden="true"><!-- logo --></div>
+        <h1>连接你的 Markdown 小黑板</h1>
+        <p>输入自建 MD-Board 的站点地址。</p>
+        <input id="site-url" type="url" aria-label="MD-Board 站点地址" placeholder="https://md.example.com" spellcheck="false" required>
+        <button id="connect-save" type="submit" class="primary">保存并打开</button>
+        <p class="deployment">可用 Docker Compose 部署 MD-Board。</p>
+      </form>
+    </section>
+    <section id="external" class="centered" hidden>
+      <div class="card">
+        <svg><use href="#browser-icon"/></svg>
+        <h1 id="notice"></h1>
+        <p id="destination"></p>
+        <p id="reopen">关闭并重新打开侧边栏即可启用内嵌预览</p>
+        <button id="external-open" class="primary">
+          <svg><use href="#browser-icon"/></svg>侧边栏浏览器打开
+        </button>
+      </div>
+    </section>
+  </main>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <template id="history-item">
+    <li>
+      <button class="visit">
+        <span class="note-title"></span>
+        <span class="details"><span class="model"></span><span class="action"></span><time></time></span>
+      </button>
+      <button class="visit-browser" title="侧边栏浏览器打开" aria-label="侧边栏浏览器打开">
+        <svg><use href="#browser-icon"/></svg>
+      </button>
+    </li>
+  </template>
+  <!-- app -->
+</body>
+</html>

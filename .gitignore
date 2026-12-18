@@ -1,0 +1,9 @@
+node_modules/
+.npm-cache/
+.smoke/
+node-compile-cache/
+.md-board-test-*/
+coverage/
+*.log
+.DS_Store
+Thumbs.db

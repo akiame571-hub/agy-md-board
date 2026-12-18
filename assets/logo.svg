@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none" role="img" aria-label="Markdown 小黑板">
+  <g stroke="#6bb896" stroke-linecap="round">
+    <path d="M42 87 30 110m56-23 12 23" stroke-width="8"/>
+    <rect x="15" y="17" width="98" height="73" rx="12" fill="#181a1b" stroke-width="6"/>
+  </g>
+  <path fill="#faf8f4" d="M29 72V35h10l11 17 11-17h10v37H61V51L50 67 39 51v21zm55-37h10v21h9L89 73 75 56h9z"/>
+</svg>

@@ -1,0 +1,13 @@
+{
+  "name": "md-board",
+  "displayName": "Markdown 小黑板",
+  "version": "1.0.0",
+  "description": "在 Antigravity 侧边栏一键打开自建的 Markdown 小黑板（MD-Board），支持免记网址、侧边栏内嵌与浏览器直开、粘贴短链直读并注入当前对话上下文，以及让 Agent 直接发布或拉取 Markdown 笔记。",
+  "author": "akiame571-hub",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开 Markdown 小黑板侧边栏",
+    "把刚才这段内容整理发到 Markdown 小黑板生成分享链接",
+    "帮我读取这个小黑板链接里的 Markdown 内容"
+  ]
+}
