@@ -6,25 +6,25 @@
 
 准备好 Git、Node.js 22 或更高版本，并确保 Antigravity 能从 `PATH` 找到 `node`。仓库已包含服务器和侧边栏的构建产物，克隆后无需运行 `npm install`。
 
-将 `<repo-url>` 替换为仓库的克隆地址，按操作系统执行一条命令。
+按操作系统执行一条命令即可安装：
 
 ### macOS / Linux
 
 ```sh
-git clone <repo-url> ~/.gemini/config/plugins/md-board
+git clone https://github.com/akiame571-hub/agy-md-board.git ~/.gemini/config/plugins/md-board
 ```
 
 ### Windows PowerShell
 
 ```powershell
-git clone <repo-url> "$HOME\.gemini\config\plugins\md-board"
+git clone https://github.com/akiame571-hub/agy-md-board.git "$HOME\.gemini\config\plugins\md-board"
 ```
 
 重新加载 Antigravity，打开「Markdown 小黑板」，或在对话里输入「打开 Markdown 小黑板侧边栏」。
 
 ## 连接站点
 
-首次使用时，在「连接你的 Markdown 小黑板」中输入站点地址，点击「保存并打开」。如果还没有站点，可以用 Docker Compose 部署 MD-Board 服务。下文中的 `https://md.example.com` 仅为示例，请替换为实际地址。
+首次使用时，在「连接你的 Markdown 小黑板」中输入站点地址，点击「保存并打开」。如果还没有站点，可以用 Docker Compose 部署配套服务端 **[md-board](https://github.com/akiame571-hub/md-board)**。下文中的 `https://md.example.com` 仅为示例，请替换为实际地址。
 
 也可以通过以下方式配置站点。
 
