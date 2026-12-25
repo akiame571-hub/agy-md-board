@@ -9,7 +9,8 @@ export const historyEntry = z.object({
   rawUrl: z.string(),
   title: z.string(),
   model_tag: z.string(),
-  action: z.enum(["viewed", "shared"]),
+  type: z.enum(["paste", "room"]).default("paste"),
+  action: z.enum(["viewed", "shared", "room"]),
   ts: z.number().int().nonnegative(),
 });
 
@@ -47,24 +48,49 @@ export function pasteLinks(id, baseUrl) {
 
 export const CONFIGURE_SITE = "请先在侧边栏「设置」中配置小黑板站点地址，或设置环境变量 MD_BOARD_BASE_URL。";
 
-export function parsePasteTarget(input, policy) {
+export function roomLinks(id, baseUrl) {
+  return { id, baseUrl, origin: new URL(baseUrl).origin, url: `${baseUrl}/r/${id}`, type: "room" };
+}
+
+// A bare ID in the address bar still selects a paste. Only the room tools
+// (including the invite form) interpret a bare ID as a room.
+function parseTarget(input, policy, kind) {
   const text = input?.trim();
   if (!text || text === "/") return null;
-  const relative = /^\/?(?:s|raw)\/([\w-]{8})\/?(?:[?#].*)?$/.exec(text);
+  const relative = /^\/?(s|raw|r)\/([\w-]{8})\/?(?:[?#].*)?$/.exec(text);
+  let route, id, baseUrl;
   if (PASTE_ID.test(text) || relative) {
     if (!policy.baseUrl) throw new Error(CONFIGURE_SITE);
-    return pasteLinks(relative?.[1] ?? text, normalizeBaseUrl(policy.baseUrl, policy));
+    route = relative?.[1] ?? (kind === "room" ? "r" : "s");
+    id = relative?.[2] ?? text;
+    baseUrl = normalizeBaseUrl(policy.baseUrl, policy);
+  } else {
+    const parsed = parseSite(text, policy);
+    const path = parsed.pathname.replace(/\/+$/, "");
+    if (!path || `${parsed.origin}${path}` === policy.baseUrl) return null;
+    const match = /^(.*)\/(s|raw|r)\/([\w-]{8})$/.exec(path);
+    if (!match) throw new Error("请输入有效的小黑板笔记链接、协作对话房链接或 8 位短 ID。");
+    baseUrl = normalizeBaseUrl(`${parsed.origin}${match[1]}`, policy);
+    if (![policy.baseUrl, ...(policy.allowedOrigins ?? [])].includes(baseUrl)) {
+      throw new Error("出于安全限制，仅允许访问已配置的小黑板站点。请在侧边栏「设置」中将该站点加入允许的外部站点列表，或配置 MD_BOARD_ALLOWED_ORIGINS。");
+    }
+    [, , route, id] = match;
   }
+  if (route === "r" && kind !== "paste") return roomLinks(id, baseUrl);
+  if (route !== "r" && kind !== "room") return pasteLinks(id, baseUrl);
+  throw new Error(kind === "room" ? "请提供协作对话房链接或 8 位房间 ID。" : "请提供笔记链接或 8 位短 ID。");
+}
 
-  const parsed = parseSite(text, policy);
-  const path = parsed.pathname.replace(/\/+$/, "");
-  if (!path || `${parsed.origin}${path}` === policy.baseUrl) return null;
-  const match = /^(.*)\/(?:s|raw)\/([\w-]{8})$/.exec(path);
-  if (!match) throw new Error("请输入有效的小黑板分享链接、原文链接或 8 位短 ID。");
-  const siteBase = normalizeBaseUrl(`${parsed.origin}${match[1]}`, policy);
-  const allowedSites = [policy.baseUrl, ...(policy.allowedOrigins ?? [])].filter(Boolean);
-  if (!allowedSites.includes(siteBase)) {
-    throw new Error("出于安全限制，仅允许访问已配置的小黑板站点。请在侧边栏「设置」中将该站点加入允许的外部站点列表，或配置 MD_BOARD_ALLOWED_ORIGINS。");
-  }
-  return pasteLinks(match[2], siteBase);
+export function parseBoardTarget(input, policy) {
+  return parseTarget(input, policy, "board");
+}
+
+export function parsePasteTarget(input, policy) {
+  return parseTarget(input, policy, "paste");
+}
+
+export function parseRoomTarget(input, policy) {
+  const target = parseTarget(input, policy, "room");
+  if (!target) throw new Error("请提供协作对话房链接或 8 位房间 ID。");
+  return target;
 }

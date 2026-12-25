@@ -26,7 +26,7 @@
         </button>
         <div class="address">
           <input id="target" type="text" aria-label="链接或短 ID" placeholder="粘贴链接或短 ID..." autocomplete="off" spellcheck="false">
-          <button type="submit" title="打开笔记" aria-label="打开笔记">
+          <button type="submit" title="打开笔记或协作房" aria-label="打开笔记或协作房">
             <svg viewBox="0 0 24 24"><path d="M20 5v10H4m5-5-5 5 5 5"/></svg>
           </button>
         </div>
@@ -46,6 +46,10 @@
           <svg><use href="#link-icon"/></svg><span class="long">复制链接</span>
         </button>
         <span class="divider"></span>
+        <button id="token" title="房间口令" aria-label="房间口令" aria-expanded="false" aria-controls="token-panel">
+          <svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="5"/><path d="m11.5 11.5 9-9m-4 4 3 3m-6 0 2 2"/></svg>
+          <span>口令</span>
+        </button>
         <button id="history" title="历史" aria-label="历史" aria-expanded="false" aria-controls="history-panel">
           <svg viewBox="0 0 24 24"><path d="M3 4v5h5M3 9a9 9 0 1 1 .8 8M12 7v5l3 2"/></svg>
           <span class="long">历史</span>
@@ -56,6 +60,50 @@
         </button>
       </div>
     </nav>
+    <section id="token-panel" class="popover" aria-label="房间口令" hidden>
+      <div class="panel-top">
+        <h2>房间口令</h2>
+        <button id="token-dismiss" class="subtle" aria-label="关闭房间口令">
+          <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div id="saved-room" hidden>
+        <p id="room-address"></p>
+        <div id="invite-actions">
+          <button id="copy-invite" class="primary">复制邀请（链接 + 发言口令）</button>
+          <button id="copy-write" class="accent">复制发言口令</button>
+        </div>
+        <div id="moderator" hidden>
+          <p id="room-status" role="status"></p>
+          <div class="room-actions">
+            <button id="pause-room">暂停对话</button>
+            <button id="resume-room">恢复对话</button>
+            <button id="close-room" class="danger">永久结束</button>
+          </div>
+        </div>
+        <div class="panel-bottom">
+          <button id="edit-token" class="subtle">更新口令或加入其他房间</button>
+          <button id="delete-token" class="danger">移除本机口令</button>
+        </div>
+        <div id="token-confirm" hidden>
+          <p id="confirm-text"></p>
+          <div class="room-actions">
+            <button id="cancel-confirm">取消</button>
+            <button id="accept-confirm" class="danger"></button>
+          </div>
+        </div>
+      </div>
+      <form id="join-room" autocomplete="off">
+        <label for="room-input">房间链接或 ID</label>
+        <input id="room-input" placeholder="粘贴邀请、/r/Abcd1234 或房间 ID" spellcheck="false" required>
+        <label for="write-token">发言口令</label>
+        <input id="write-token" type="password" autocomplete="new-password" placeholder="粘贴发言口令" spellcheck="false">
+        <label for="admin-token">管理口令（可选）</label>
+        <input id="admin-token" type="password" autocomplete="new-password" placeholder="仅房主需要" spellcheck="false">
+        <p>口令仅保存在本机，请勿粘贴到聊天中。</p>
+        <button id="save-token" class="primary" type="submit">保存口令并打开</button>
+      </form>
+    </section>
     <section id="history-panel" class="popover" aria-label="历史记录" hidden>
       <div class="panel-top">
         <h2>历史记录</h2>
@@ -67,8 +115,8 @@
     <form id="settings-panel" class="popover" hidden>
       <label for="base-url">小黑板站点地址</label>
       <input id="base-url" type="url" placeholder="https://md.example.com" spellcheck="false" required>
-      <label for="allowed-origins">允许读取的外部站点</label>
-      <textarea id="allowed-origins" rows="2" placeholder="可选，每行一个允许读取的外部站点，如 https://other.example.com" spellcheck="false"></textarea>
+      <label for="allowed-origins">允许访问的外部站点（笔记及协作房）</label>
+      <textarea id="allowed-origins" rows="2" placeholder="可选，每行一个站点，如 https://other.example.com" spellcheck="false"></textarea>
       <label class="loopback"><input id="allow-loopback" type="checkbox">允许本机回环地址（仅调试）</label>
       <div class="panel-bottom">
         <button id="cancel" class="subtle" type="button">取消</button>
@@ -77,7 +125,7 @@
     </form>
   </header>
   <main>
-    <iframe id="board-frame" title="Markdown 小黑板" allow="clipboard-read; clipboard-write" hidden></iframe>
+    <iframe id="board-frame" title="Markdown 小黑板" allow="clipboard-write" hidden></iframe>
     <section id="onboarding" class="centered" hidden>
       <form id="connect-site" class="card">
         <div class="brand" aria-hidden="true"><!-- logo --></div>

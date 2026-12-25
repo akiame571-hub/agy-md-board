@@ -155,7 +155,7 @@ it("runs the two-file release in isolation and enforces policy before and after 
   ];
   if (process.allowedNodeEnvironmentFlags.has("--allow-net")) flags.push("--allow-net");
   const isolated = await connect({ entry: join(dist, "server.mjs"), flags });
-  expect(isolated.getServerVersion().version).toBe("1.1.0");
+  expect(isolated.getServerVersion().version).toBe("2.0.0");
   expect(await success("open_md_board", {}, isolated)).toMatchObject({
     configured: false, baseUrl: "", activeId: null, targetUrl: "", frameDomains: [],
   });
@@ -260,10 +260,10 @@ it("lists and reads the self-contained MCP App with its iframe permissions", asy
   expect(html).not.toMatch(/<(?:script\b[^>]*\bsrc|link\b[^>]*\bhref)\s*=/i);
 });
 
-it("advertises both Antigravity entrypoints, three panel tools and four app-only tools", async () => {
+it("advertises both Antigravity entrypoints and preserves the seven original tools", async () => {
   const { tools } = await client.listTools();
   const byName = Object.fromEntries(tools.map(tool => [tool.name, tool]));
-  expect(tools).toHaveLength(7);
+  expect(tools).toHaveLength(15);
   for (const name of ["open_md_board", "share_markdown", "read_markdown"]) {
     expect(byName[name]._meta.ui).toEqual({ resourceUri: uri });
   }
@@ -301,8 +301,9 @@ it("loads v1.0.0 preferences and history without rewriting the file on read", as
   };
   await writeFile(join(dataDir, "state.json"), JSON.stringify(old));
   const restarted = await connect();
-  expect(await success("app_get_state", {}, restarted)).toEqual({ ...fresh, ...old });
-  expect(await success("open_md_board", {}, restarted)).toMatchObject({ ...fresh, ...old });
+  const loaded = { ...fresh, ...old, history: [{ ...old.history[0], type: "paste" }] };
+  expect(await success("app_get_state", {}, restarted)).toEqual(loaded);
+  expect(await success("open_md_board", {}, restarted)).toMatchObject(loaded);
   expect(await persisted()).toEqual(old);
   await checkFrames(restarted, [exampleSite]);
 });
@@ -480,7 +481,7 @@ it("sends the exact source once and saves share metadata and both canonical link
   });
   const state = await persisted();
   expect(state.history).toEqual([{
-    id, url, rawUrl, title: metadata.title, model_tag: metadata.model_tag, action: "shared", ts: expect.any(Number),
+    id, url, rawUrl, type: "paste", title: metadata.title, model_tag: metadata.model_tag, action: "shared", ts: expect.any(Number),
   }]);
   expect(shared.structuredContent.history, shared.content[0].text).toEqual(state.history);
   expect(await success("app_get_state")).toEqual(state);

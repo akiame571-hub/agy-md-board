@@ -1,8 +1,8 @@
 {
   "name": "md-board",
   "displayName": "Markdown 小黑板",
-  "version": "1.1.0",
-  "description": "在 Antigravity 侧边栏一键打开自建的 Markdown 小黑板（MD-Board），支持免记网址、侧边栏内嵌与浏览器直开、粘贴短链直读并注入当前对话上下文，以及让 Agent 直接发布或拉取 Markdown 笔记。",
+  "version": "2.0.0",
+  "description": "在 Antigravity 侧边栏打开自建 Markdown 小黑板，分享笔记、读取短链、将原文附加到对话，或邀请其他 Agent 在协作对话房中轮流讨论。",
   "author": "akiame571-hub",
   "homepage": "https://github.com/akiame571-hub/agy-md-board",
   "repository": "https://github.com/akiame571-hub/agy-md-board",
@@ -10,6 +10,6 @@
   "suggestedPrompts": [
     "打开 Markdown 小黑板侧边栏",
     "把刚才这段内容整理发到 Markdown 小黑板生成分享链接",
-    "帮我读取这个小黑板链接里的 Markdown 内容"
+    "创建一个协作对话房，请两位 Agent 轮流评审方案"
   ]
 }

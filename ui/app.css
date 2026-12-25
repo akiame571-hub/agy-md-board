@@ -136,8 +136,23 @@ p { font-size: 13px; color: var(--muted); margin: 0; }
   box-shadow: 0 8px 28px #0002, 0 2px 5px #0001;
 }
 .panel-top, .panel-bottom { justify-content: space-between; gap: 8px; }
-#settings-panel label[for], h2 { font-size: 13px; font-weight: 600; margin: 0; }
-#base-url, #allowed-origins { background: var(--paper); margin: 5px 0 10px; }
+.popover label[for], h2 { font-size: 13px; font-weight: 600; margin: 0; }
+#base-url, #allowed-origins, #join-room input { background: var(--paper); margin: 5px 0 10px; }
+#token-panel .panel-top { padding: 0 0 6px; margin-bottom: 10px; }
+#token-panel p { font-size: 12px; overflow-wrap: anywhere; }
+#token-panel .panel-bottom, .room-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+#token-panel .panel-bottom { margin: 6px -5px -4px; }
+#token-panel .panel-bottom button { font-size: 12px; padding-inline: 5px; }
+#room-address { margin-bottom: 10px; }
+#invite-actions { display: grid; gap: 6px; }
+#save-token { width: 100%; margin-top: 10px; }
+#moderator, #token-confirm { border-top: 1px solid var(--rule); margin-top: 10px; padding-top: 10px; }
+.room-actions { justify-content: flex-end; }
+.room-actions:not(:has(button:not([hidden]))) { display: none; }
+.room-actions button { margin-top: 6px; flex: 1; background: var(--hover); }
+.room-actions button:hover { background: var(--tint); }
+.danger { color: light-dark(#a02c2b, #ffaaa0); }
+button.danger:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
 #cancel { margin-left: -6px; }
 #history-panel { padding: 5px; }
 .panel-top { padding: 3px 1px 5px 8px; border-bottom: 1px solid var(--rule); }
@@ -179,7 +194,7 @@ li[aria-current="page"] { background: var(--tint); }
   .divider { display: none; }
   #target { font-size: 12px; }
 }
-@media (min-width: 465px) and (max-width: 595px) {
+@media (min-width: 520px) and (max-width: 595px) {
   #attach .full { display: inline; }
 }
 @media (max-width: 464px) {
@@ -187,16 +202,17 @@ li[aria-current="page"] { background: var(--tint); }
   #target { padding-left: 7px; }
   .actions button { padding-inline: 6px; min-width: 28px; }
 }
-@media (max-width: 359px) {
+@media (max-width: 415px) {
   nav:has(#attach:not([hidden]), #send:not([hidden])) #jump { flex-basis: 100%; }
   nav:has(#attach:not([hidden]), #send:not([hidden])) .actions { flex: 1; justify-content: space-between; }
   #attach .full { display: inline; }
 }
-@media (max-width: 340px) {
+@media (max-width: 370px) {
   nav:has(#browser:not([hidden])) #jump { flex-basis: 100%; }
   nav:has(#browser:not([hidden])) .actions { flex: 1; justify-content: space-between; }
   #browser:has(~ #attach[hidden]) .full { display: inline; }
 }
-@media (max-width: 295px) {
+@media (max-width: 345px) {
   #attach .full, #browser:has(~ #attach[hidden]) .full { display: none; }
+  #token svg { display: none; }
 }

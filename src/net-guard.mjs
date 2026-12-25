@@ -58,10 +58,10 @@ async function resolveWithSignal(url, policy, lookupFn, signal) {
   }
 }
 
-function request(url, pin, method, body, signal) {
+function request(url, pin, method, body, signal, extraHeaders) {
   const hostname = hostnameOf(url);
   const transport = url.protocol === "https:" ? https : http;
-  const headers = { Accept: "application/json", "Accept-Encoding": "identity" };
+  const headers = { ...extraHeaders, Accept: "application/json", "Accept-Encoding": "identity" };
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
     headers["Content-Length"] = Buffer.byteLength(body);
@@ -106,8 +106,14 @@ async function readJson(res, maxBytes) {
 
 export async function safeFetchJson(initialUrl, {
   method = "GET", body, signal, timeoutMs = 20000, maxBytes = MAX_RESPONSE_BYTES,
-  maxRedirects = MAX_REDIRECTS, policy, lookupFn,
+  maxRedirects = MAX_REDIRECTS, policy, lookupFn, extraHeaders = {},
 }) {
+  if (!["GET", "POST", "PATCH"].includes(method)) throw new Error("不支持的请求方法。");
+  const names = Object.keys(extraHeaders).map(name => name.toLowerCase());
+  if (names.some(name => ["host", "accept-encoding", "content-length", "transfer-encoding"].includes(name))) {
+    throw new Error("禁止覆盖受保护的请求头。");
+  }
+  const authenticated = names.includes("x-room-token") || names.includes("x-room-admin-token");
   const timeout = AbortSignal.timeout(timeoutMs);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let url = new URL(initialUrl);
@@ -115,13 +121,14 @@ export async function safeFetchJson(initialUrl, {
     const pin = await resolveWithSignal(url, policy, lookupFn, combined);
     combined.throwIfAborted();
     try {
-      const res = await request(url, pin, method, body, combined);
+      const res = await request(url, pin, method, body, combined, extraHeaders);
       if (!redirectStatuses.has(res.statusCode)) {
-        const data = await readJson(res, maxBytes);
+        const data = await readJson(res, Math.min(maxBytes, MAX_RESPONSE_BYTES));
         return { status: res.statusCode, statusText: res.statusMessage, data };
       }
       res.destroy();
       if (method !== "GET") throw new Error("发布请求不支持自动重定向，请检查配置的小黑板站点地址。");
+      if (authenticated) throw new Error("携带房间口令的请求禁止重定向。");
       const location = res.headers.location;
       if (!location) throw new Error("站点重定向缺少 Location 地址。");
       if (redirects >= maxRedirects) throw new Error("站点重定向次数超过限制。");
