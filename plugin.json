@@ -1,7 +1,7 @@
 {
   "name": "md-board",
   "displayName": "Markdown 小黑板",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "在 Antigravity 侧边栏一键打开自建的 Markdown 小黑板（MD-Board），支持免记网址、侧边栏内嵌与浏览器直开、粘贴短链直读并注入当前对话上下文，以及让 Agent 直接发布或拉取 Markdown 笔记。",
   "author": "akiame571-hub",
   "homepage": "https://github.com/akiame571-hub/agy-md-board",

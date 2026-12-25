@@ -16,7 +16,7 @@
 }
 body, html { margin: 0; height: 100vh; overflow: hidden; }
 body { display: flex; flex-direction: column; }
-button, input { font: inherit; color: inherit; }
+button, input, textarea { font: inherit; color: inherit; }
 button {
   display: inline-flex;
   align-items: center;
@@ -48,18 +48,30 @@ button svg, .card > svg {
   fill: none;
   flex: none;
 }
-input {
+input:not([type="checkbox"]), textarea {
   width: 100%;
   min-width: 0;
-  height: 31px;
   padding: 0 9px;
   border: 1px solid var(--rule);
   border-radius: 7px;
   background: var(--panel);
   line-height: normal;
 }
-input::placeholder { color: var(--muted); opacity: .86; }
-input:focus { outline: 0; border-color: var(--green); box-shadow: 0 0 0 2px var(--tint); }
+input:not([type="checkbox"]) { height: 31px; }
+textarea { display: block; padding-block: 6px; line-height: 1.45; resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: .86; }
+input:not([type="checkbox"]):focus, textarea:focus { outline: 0; border-color: var(--green); box-shadow: 0 0 0 2px var(--tint); }
+.loopback {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  margin-bottom: 12px;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.loopback input { margin: 0; accent-color: var(--green); }
 header { position: relative; z-index: 1; border-bottom: 1px solid var(--rule); }
 nav, #jump, .actions, .panel-top, .panel-bottom { display: flex; align-items: center; }
 nav { padding: 6px 8px; gap: 7px; flex-wrap: wrap; }
@@ -124,8 +136,8 @@ p { font-size: 13px; color: var(--muted); margin: 0; }
   box-shadow: 0 8px 28px #0002, 0 2px 5px #0001;
 }
 .panel-top, .panel-bottom { justify-content: space-between; gap: 8px; }
-#settings-panel label, h2 { font-size: 13px; font-weight: 600; margin: 0; }
-#base-url { background: var(--paper); margin: 9px 0 12px; }
+#settings-panel label[for], h2 { font-size: 13px; font-weight: 600; margin: 0; }
+#base-url, #allowed-origins { background: var(--paper); margin: 5px 0 10px; }
 #cancel { margin-left: -6px; }
 #history-panel { padding: 5px; }
 .panel-top { padding: 3px 1px 5px 8px; border-bottom: 1px solid var(--rule); }

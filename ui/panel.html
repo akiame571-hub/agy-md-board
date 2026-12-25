@@ -67,6 +67,9 @@
     <form id="settings-panel" class="popover" hidden>
       <label for="base-url">小黑板站点地址</label>
       <input id="base-url" type="url" placeholder="https://md.example.com" spellcheck="false" required>
+      <label for="allowed-origins">允许读取的外部站点</label>
+      <textarea id="allowed-origins" rows="2" placeholder="可选，每行一个允许读取的外部站点，如 https://other.example.com" spellcheck="false"></textarea>
+      <label class="loopback"><input id="allow-loopback" type="checkbox">允许本机回环地址（仅调试）</label>
       <div class="panel-bottom">
         <button id="cancel" class="subtle" type="button">取消</button>
         <button id="save" class="primary" type="submit">保存</button>
@@ -81,6 +84,7 @@
         <h1>连接你的 Markdown 小黑板</h1>
         <p>输入自建 MD-Board 的站点地址。</p>
         <input id="site-url" type="url" aria-label="MD-Board 站点地址" placeholder="https://md.example.com" spellcheck="false" required>
+        <label class="loopback"><input id="site-loopback" type="checkbox">允许本机回环地址（仅调试）</label>
         <button id="connect-save" type="submit" class="primary">保存并打开</button>
         <p class="deployment">可用 Docker Compose 部署 MD-Board。</p>
       </form>

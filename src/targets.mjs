@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isLiteralLoopbackHost, validateSiteUrl } from "./site-policy.mjs";
 
 export const PASTE_ID = /^[A-Za-z0-9_-]{8}$/;
 
@@ -12,25 +13,26 @@ export const historyEntry = z.object({
   ts: z.number().int().nonnegative(),
 });
 
-function parseSite(input) {
-  if (!/^https?:\/\/[^/]/i.test(input) || /[\s\\]/.test(input) || !URL.canParse(input)) {
+function parseSite(input, { allowLoopback = false } = {}) {
+  const authority = /^https?:\/\/([^/?#]+)/i.exec(input)?.[1];
+  if (!authority || /[\s\\\x00-\x1f\x7f]/.test(input) || !URL.canParse(input)) {
     throw new Error("请输入完整的 MD-Board 站点地址。");
   }
   const url = new URL(input);
-  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-  if (url.protocol !== "https:" && !loopback) {
-    throw new Error("请使用 HTTPS 地址。仅本机回环地址允许使用 HTTP。");
-  }
-  if (url.username || url.password || url.hostname.includes("*")) {
+  if (authority.includes("@") || input.split(/[?#]/, 1)[0].includes("*")) {
     throw new Error("站点地址不能包含账号、密码或通配符。");
+  }
+  validateSiteUrl(url, allowLoopback);
+  // URL canonicalizes aliases such as 127.1 and decimal IPv4 before validation.
+  if (isLiteralLoopbackHost(url.hostname) && authority.toLowerCase().replace(/:\d*$/, "") !== url.hostname) {
+    throw new Error("本机回环地址仅支持 localhost、127.0.0.1 或 [::1]。");
   }
   return url;
 }
 
-export function normalizeBaseUrl(value) {
-  const input = value.trim();
-  const url = parseSite(input);
-  if (/[?#]/.test(input)) throw new Error("站点地址不能包含查询参数或片段。");
+export function normalizeBaseUrl(value, { allowLoopback = false } = {}) {
+  const url = parseSite(value, { allowLoopback });
+  if (/[?#]/.test(value)) throw new Error("站点地址不能包含查询参数或片段。");
   return url.href.replace(/\/+$/, "");
 }
 
@@ -43,22 +45,26 @@ export function pasteLinks(id, baseUrl) {
   };
 }
 
-export function parsePasteTarget(input, fallbackBaseUrl = "") {
+export const CONFIGURE_SITE = "请先在侧边栏「设置」中配置小黑板站点地址，或设置环境变量 MD_BOARD_BASE_URL。";
+
+export function parsePasteTarget(input, policy) {
   const text = input?.trim();
   if (!text || text === "/") return null;
   const relative = /^\/?(?:s|raw)\/([\w-]{8})\/?(?:[?#].*)?$/.exec(text);
   if (PASTE_ID.test(text) || relative) {
-    if (!fallbackBaseUrl) {
-      throw new Error('请传入完整的分享链接，或先在侧边栏设置中配置站点，也可调用 open_md_board({ base_url: "https://your-domain" })。');
-    }
-    return pasteLinks(relative?.[1] ?? text, normalizeBaseUrl(fallbackBaseUrl));
+    if (!policy.baseUrl) throw new Error(CONFIGURE_SITE);
+    return pasteLinks(relative?.[1] ?? text, normalizeBaseUrl(policy.baseUrl, policy));
   }
 
-  const parsed = parseSite(text);
+  const parsed = parseSite(text, policy);
   const path = parsed.pathname.replace(/\/+$/, "");
-  if (!path || `${parsed.origin}${path}` === fallbackBaseUrl) return null;
+  if (!path || `${parsed.origin}${path}` === policy.baseUrl) return null;
   const match = /^(.*)\/(?:s|raw)\/([\w-]{8})$/.exec(path);
   if (!match) throw new Error("请输入有效的小黑板分享链接、原文链接或 8 位短 ID。");
-  // A complete paste link selects its own deployment, including a reverse-proxy prefix.
-  return pasteLinks(match[2], normalizeBaseUrl(`${parsed.origin}${match[1]}`));
+  const siteBase = normalizeBaseUrl(`${parsed.origin}${match[1]}`, policy);
+  const allowedSites = [policy.baseUrl, ...(policy.allowedOrigins ?? [])].filter(Boolean);
+  if (!allowedSites.includes(siteBase)) {
+    throw new Error("出于安全限制，仅允许访问已配置的小黑板站点。请在侧边栏「设置」中将该站点加入允许的外部站点列表，或配置 MD_BOARD_ALLOWED_ORIGINS。");
+  }
+  return pasteLinks(match[2], siteBase);
 }

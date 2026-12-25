@@ -5,14 +5,15 @@ import { parseArgs } from "node:util";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { safeFetchJson } from "./net-guard.mjs";
 import { createStore, recordPaste } from "./state.mjs";
-import { parsePasteTarget, pasteLinks, PASTE_ID } from "./targets.mjs";
+import { CONFIGURE_SITE, parsePasteTarget, pasteLinks, PASTE_ID } from "./targets.mjs";
 
 const { values } = parseArgs({ options: { "data-dir": { type: "string" } } });
 const store = createStore(values["data-dir"] || process.env.PLUGIN_DATA ||
   join(homedir(), ".gemini", "antigravity", "plugin_data", "md-board"));
 
-const server = new McpServer({ name: "md-board", version: "1.0.0" });
+const server = new McpServer({ name: "md-board", version: "1.1.0" });
 const APP_URI = "ui://md-board/panel.html";
 const mimeType = "text/html;profile=mcp-app";
 const panel = { ui: { resourceUri: APP_URI } };
@@ -45,19 +46,6 @@ server.registerResource("md-board-panel", APP_URI, registration, async () => {
   return { contents: [{ uri: APP_URI, mimeType, text, _meta: meta }] };
 });
 
-async function updateSite(baseUrl, change) {
-  const state = await store.update({ baseUrl, change });
-  if (baseUrl !== undefined) {
-    registration._meta = resourceMeta(state.baseUrl);
-    try {
-      server.sendResourceListChanged();
-    } catch {
-      // The next connection will read the saved metadata even if this transport closed.
-    }
-  }
-  return state;
-}
-
 function result(structuredContent, text) {
   return { content: text ? [{ type: "text", text }] : [], structuredContent };
 }
@@ -75,21 +63,13 @@ const pasteDocument = pasteMetadata.extend({
   views: z.number().nonnegative().optional(),
 });
 
-async function requestPaste(baseUrl, path, schema, signal, body) {
-  const options = {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
-    headers: { Accept: "application/json" },
-  };
-  if (body) {
-    options.method = "POST";
-    options.headers["Content-Type"] = "application/json";
-    options.body = JSON.stringify(body);
-  }
-  const response = await fetch(`${baseUrl}/api/pastes${path}`, options);
-  const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    const message = typeof data?.error === "string" ? data.error : response.statusText;
-    throw new Error(`小黑板请求失败（${response.status}）：${message}`);
+async function requestPaste(policy, baseUrl, path, schema, signal, body) {
+  const { status, statusText, data } = await safeFetchJson(`${baseUrl}/api/pastes${path}`, {
+    policy, signal, method: body ? "POST" : "GET", body: JSON.stringify(body),
+  });
+  if (status < 200 || status >= 300) {
+    const message = typeof data?.error === "string" ? data.error : statusText;
+    throw new Error(`小黑板请求失败（${status}）：${message}`);
   }
   const parsed = schema.safeParse(data);
   if (!parsed.success) throw new Error("小黑板返回了无效的笔记数据，请检查站点地址。");
@@ -102,22 +82,21 @@ async function requestPaste(baseUrl, path, schema, signal, body) {
 }
 
 async function fetchPaste(input, signal) {
-  const { baseUrl } = store.read();
-  const target = parsePasteTarget(input, baseUrl);
+  const policy = store.read();
+  const target = parsePasteTarget(input, policy);
   if (!target) throw new Error("请提供笔记链接或 8 位短 ID。");
-  const paste = await requestPaste(target.baseUrl, `/${target.id}`, pasteDocument, signal);
+  const paste = await requestPaste(policy, target.baseUrl, `/${target.id}`, pasteDocument, signal);
   if (paste.id !== target.id) throw new Error("返回的笔记 ID 与请求不符。");
   const { history } = await store.update({ change: state => recordPaste(state, paste, "viewed") });
-  return { baseUrl, paste, history };
+  return { ...policy, paste, history };
 }
 
 server.registerTool("open_md_board", {
   title: "打开 Markdown 小黑板",
-  description: "在 Antigravity 侧边栏打开小黑板首页或指定笔记。仅在用户要求更改默认站点时设置 base_url。",
-  inputSchema: {
-    url_or_id: z.string().optional().describe("笔记链接或 8 位短 ID，留空打开首页"),
-    base_url: baseInput.optional(),
-  },
+  description: "在 Antigravity 侧边栏打开小黑板首页或已允许站点的笔记。",
+  inputSchema: z.strictObject({
+    url_or_id: z.string().optional().describe("已配置或已允许小黑板站点的笔记链接或 8 位短 ID，留空打开首页"),
+  }),
   _meta: {
     ...panel,
     "com.google.antigravity/ui": {
@@ -127,13 +106,14 @@ server.registerTool("open_md_board", {
       ],
     },
   },
-}, async ({ url_or_id, base_url }) => {
+}, async ({ url_or_id }) => {
   let target;
-  const state = base_url === undefined && !url_or_id?.trim() ? store.read() :
-    await updateSite(base_url, draft => {
-      target = parsePasteTarget(url_or_id, draft.baseUrl);
+  const state = url_or_id?.trim() ? await store.update({
+    change(draft) {
+      target = parsePasteTarget(url_or_id, draft);
       if (target) recordPaste(draft, target, "viewed");
-    });
+    },
+  }) : store.read();
   const configured = Boolean(state.baseUrl);
   const targetUrl = target?.url ?? (configured ? `${state.baseUrl}/` : "");
   return result({
@@ -151,33 +131,31 @@ server.registerTool("share_markdown", {
   },
   _meta: panel,
 }, async ({ content, title = "", model_tag = "" }, { signal }) => {
-  const { baseUrl } = store.read();
-  if (!baseUrl) {
-    throw new Error('请先在侧边栏设置中配置 MD-Board 站点地址，也可调用 open_md_board({ base_url: "https://your-domain" }) 或设置环境变量 MD_BOARD_BASE_URL。');
-  }
-  const paste = await requestPaste(baseUrl, "", pasteMetadata, signal, { title, model_tag, content });
+  const policy = store.read();
+  if (!policy.baseUrl) throw new Error(CONFIGURE_SITE);
+  const paste = await requestPaste(policy, policy.baseUrl, "", pasteMetadata, signal, { title, model_tag, content });
   const summary = `分享链接：${paste.url}\n原文链接：${paste.rawUrl}`;
   let history;
   try {
     ({ history } = await store.update({ change: state => recordPaste(state, paste, "shared") }));
   } catch (error) {
     // The POST already succeeded. Preserve its URL so a retry won't create a duplicate.
-    return result({ baseUrl, targetUrl: paste.url, activeId: paste.id, activePaste: paste, history: [] },
+    return result({ ...policy, targetUrl: paste.url, activeId: paste.id, activePaste: paste, history: [] },
       `${summary}\n历史记录保存失败：${error.message}`);
   }
-  return result({ baseUrl, targetUrl: paste.url, activeId: paste.id, activePaste: paste, history }, summary);
+  return result({ ...policy, targetUrl: paste.url, activeId: paste.id, activePaste: paste, history }, summary);
 });
 
 server.registerTool("read_markdown", {
   title: "读取 Markdown",
-  description: "直接读取任意 MD-Board 完整链接的 Markdown 原文。短 ID 使用已配置的站点。",
+  description: "读取已配置或已允许站点的 Markdown 原文。短 ID 使用已配置的主站点。",
   inputSchema: { url_or_id: targetInput },
   _meta: panel,
 }, async ({ url_or_id }, { signal }) => {
-  const { baseUrl, paste, history } = await fetchPaste(url_or_id, signal);
+  const { paste, ...state } = await fetchPaste(url_or_id, signal);
   const { content, ...activePaste } = paste;
   const text = `# ${paste.title}\n\n来源：${paste.model_tag || "未标注"}\n分享链接：${paste.url}\n\n${content}`;
-  return result({ baseUrl, targetUrl: paste.url, activeId: paste.id, activePaste, history }, text);
+  return result({ ...state, targetUrl: paste.url, activeId: paste.id, activePaste }, text);
 });
 
 server.registerTool("app_get_state", {
@@ -185,8 +163,25 @@ server.registerTool("app_get_state", {
 }, () => result(store.read()));
 
 server.registerTool("app_set_base_url", {
-  title: "保存小黑板站点", inputSchema: { base_url: baseInput }, _meta: appOnly,
-}, async ({ base_url }) => result(await updateSite(base_url)));
+  title: "保存小黑板站点",
+  inputSchema: {
+    base_url: baseInput,
+    allowed_origins: z.array(baseInput).optional(),
+    allow_loopback: z.boolean().optional(),
+  },
+  _meta: appOnly,
+}, async ({ base_url, allowed_origins, allow_loopback }) => {
+  const state = await store.update({
+    policy: { baseUrl: base_url, allowedOrigins: allowed_origins, allowLoopback: allow_loopback },
+  });
+  registration._meta = resourceMeta(state.baseUrl);
+  try {
+    await server.sendResourceListChanged();
+  } catch {
+    // The next connection will read the saved metadata even if this transport closed.
+  }
+  return result(state);
+});
 
 server.registerTool("app_fetch_paste", {
   title: "获取笔记原文", inputSchema: { url_or_id: targetInput }, _meta: appOnly,

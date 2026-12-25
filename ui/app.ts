@@ -2,8 +2,13 @@ import { App, applyDocumentTheme, applyHostStyleVariables, type McpUiHostContext
 import { z } from "zod";
 import { historyEntry, normalizeBaseUrl, parsePasteTarget, PASTE_ID } from "../src/targets.mjs";
 
-const app = new App({ name: "md-board", version: "1.0.0" }, {}, { autoResize: false });
-const stateSchema = z.object({ baseUrl: z.string(), history: z.array(historyEntry) });
+const app = new App({ name: "md-board", version: "1.1.0" }, {}, { autoResize: false });
+const stateSchema = z.object({
+  baseUrl: z.string(),
+  allowedOrigins: z.array(z.string()).default([]),
+  allowLoopback: z.boolean().default(false),
+  history: z.array(historyEntry),
+});
 const panelSchema = stateSchema.extend({
   activeId: z.string().regex(PASTE_ID).nullable(),
   targetUrl: z.string(),
@@ -13,7 +18,6 @@ const fetchSchema = z.object({
   history: z.array(historyEntry),
 });
 const statusSchema = z.object({ isError: z.boolean().optional() }).passthrough();
-type HistoryEntry = z.infer<typeof historyEntry>;
 
 function byId<T extends HTMLElement = HTMLButtonElement>(id: string) {
   return document.getElementById(id) as T;
@@ -22,7 +26,10 @@ function byId<T extends HTMLElement = HTMLButtonElement>(id: string) {
 const frame = byId<HTMLIFrameElement>("board-frame");
 const target = byId<HTMLInputElement>("target");
 const baseInput = byId<HTMLInputElement>("base-url");
+const originsInput = byId<HTMLTextAreaElement>("allowed-origins");
+const loopbackInput = byId<HTMLInputElement>("allow-loopback");
 const siteInput = byId<HTMLInputElement>("site-url");
+const siteLoopback = byId<HTMLInputElement>("site-loopback");
 const historyPanel = byId<HTMLElement>("history-panel");
 const settingsPanel = byId<HTMLFormElement>("settings-panel");
 const attach = byId("attach");
@@ -30,10 +37,9 @@ const send = byId("send");
 // The host's frame policy lasts for the lifetime of this document.
 const originMeta = document.querySelector<HTMLMetaElement>('meta[name="md-board-frame-origin"]');
 const allowedFrameOrigin = decodeURIComponent(originMeta?.content ?? "");
-let baseUrl = "";
+let state = stateSchema.parse({ baseUrl: "", history: [] });
 let activeId: string | null = null;
 let currentUrl = "";
-let history: HistoryEntry[] = [];
 let toastTimer: number;
 let navigation = 0;
 
@@ -49,7 +55,7 @@ function showError(error: unknown) {
   toast(error instanceof Error ? error.message : "操作失败，请重试。");
 }
 
-async function callTool(name: string, args: Record<string, string> = {}) {
+async function callTool(name: string, args: Record<string, unknown> = {}) {
   const result = await app.callServerTool({ name, arguments: args });
   if (result.isError) {
     const message = result.content.find(block => block.type === "text");
@@ -59,7 +65,8 @@ async function callTool(name: string, args: Record<string, string> = {}) {
 }
 
 async function openBrowser(url: string) {
-  normalizeBaseUrl(url);
+  const note = parsePasteTarget(url, state);
+  if (!url || url !== (note?.url ?? homeUrl())) throw new Error("请检查笔记链接或站点设置。");
   try {
     const response = await app.request({
       // @ts-expect-error Antigravity extends the standard MCP Apps request methods.
@@ -87,7 +94,9 @@ function setPopover(name?: "settings" | "history") {
   byId("settings").setAttribute("aria-expanded", String(!settingsPanel.hidden));
   byId("history").setAttribute("aria-expanded", String(!historyPanel.hidden));
   if (!settingsPanel.hidden) {
-    baseInput.value = baseUrl;
+    baseInput.value = state.baseUrl;
+    originsInput.value = state.allowedOrigins.join("\n");
+    loopbackInput.checked = state.allowLoopback;
     baseInput.focus();
     baseInput.select();
   }
@@ -104,35 +113,37 @@ function navigate(url: string, id: string | null, force = false) {
   currentUrl = url;
   updateActions();
   const origin = url ? new URL(url).origin : "";
-  const embedded = !!origin && origin === allowedFrameOrigin;
+  const savedSite = !!state.baseUrl && origin === new URL(state.baseUrl).origin;
+  const embedded = savedSite && origin === allowedFrameOrigin;
   frame.hidden = !embedded;
-  byId<HTMLElement>("onboarding").hidden = !!baseUrl;
-  byId<HTMLElement>("external").hidden = !baseUrl || embedded;
+  byId<HTMLElement>("onboarding").hidden = !!url;
+  byId<HTMLElement>("external").hidden = !url || embedded;
   if (embedded) {
     if (force || previousUrl !== url) frame.src = url;
     return;
   }
   frame.removeAttribute("src");
-  if (!baseUrl) return;
-  const savedSite = origin === new URL(baseUrl).origin;
+  if (!url) {
+    siteLoopback.checked = state.allowLoopback;
+    return;
+  }
   byId<HTMLElement>("notice").textContent = savedSite ? "站点已保存为" : "此笔记来自其他站点";
-  byId<HTMLElement>("destination").textContent = savedSite ? baseUrl : url;
+  byId<HTMLElement>("destination").textContent = savedSite ? state.baseUrl : url;
   byId<HTMLElement>("reopen").hidden = !savedSite;
 }
 
-function homeUrl(site = baseUrl) {
+function homeUrl(site = state.baseUrl) {
   return site ? `${site}/` : "";
 }
 
 function showPanel(data: unknown) {
   const panel = panelSchema.parse(data);
-  const site = panel.baseUrl ? normalizeBaseUrl(panel.baseUrl) : "";
-  const note = parsePasteTarget(panel.targetUrl, site);
+  const site = panel.baseUrl ? normalizeBaseUrl(panel.baseUrl, panel) : "";
+  const note = parsePasteTarget(panel.targetUrl, panel);
   if ((note?.id ?? null) !== panel.activeId || panel.targetUrl !== (note?.url ?? homeUrl(site))) {
     throw new Error("小黑板返回了无效的笔记链接。");
   }
-  baseUrl = site;
-  history = panel.history;
+  state = panel;
   navigate(panel.targetUrl, panel.activeId);
 }
 
@@ -170,7 +181,7 @@ async function shareWithChat(mode: "attach" | "send") {
     if (request !== navigation) return;
     const { paste } = data;
     if (paste.url !== currentUrl) throw new Error("站点已更改，请重新打开笔记。");
-    history = data.history;
+    state.history = data.history;
     const promptText = `以下是他人分享的参考资料（标题：${paste.title}，来源：${paste.model_tag.trim() || "未标注"}）：
 <reference_markdown>
 ${paste.content}
@@ -201,6 +212,7 @@ const dateFormat = new Intl.DateTimeFormat("zh-CN", {
 });
 
 function renderHistory() {
+  const { history } = state;
   const list = byId<HTMLUListElement>("entries");
   list.replaceChildren();
   byId("clear").hidden = history.length === 0;
@@ -228,32 +240,37 @@ function renderHistory() {
 
 async function refreshHistory() {
   const request = navigation;
-  const state = stateSchema.parse(await callTool("app_get_state"));
+  const latest = stateSchema.parse(await callTool("app_get_state"));
   if (request !== navigation || historyPanel.hidden) return;
-  history = state.history;
+  state = latest;
   renderHistory();
 }
 
 async function clearHistory() {
-  const state = stateSchema.parse(await callTool("app_clear_history"));
-  history = state.history;
+  state = stateSchema.parse(await callTool("app_clear_history"));
   renderHistory();
   toast("历史记录已清空");
 }
 
 async function saveSettings(input: HTMLInputElement) {
-  const value = normalizeBaseUrl(input.value);
+  const onboarding = input === siteInput;
+  const allowLoopback = onboarding ? siteLoopback.checked : loopbackInput.checked;
+  const value = normalizeBaseUrl(input.value, { allowLoopback });
+  const sites = onboarding ? [] : originsInput.value.split(/[,\r\n]/).map(site => site.trim()).filter(Boolean);
+  const allowedOrigins = sites.map(site => normalizeBaseUrl(site, { allowLoopback }));
   byId("connect-save").disabled = byId("save").disabled = true;
   try {
-    const state = stateSchema.parse(await callTool("app_set_base_url", { base_url: value }));
-    history = state.history;
-    if (state.baseUrl !== baseUrl) {
-      baseUrl = state.baseUrl;
+    const previous = state;
+    state = stateSchema.parse(await callTool("app_set_base_url", {
+      base_url: value, allowed_origins: allowedOrigins, allow_loopback: allowLoopback,
+    }));
+    if (state.baseUrl !== previous.baseUrl || state.allowLoopback !== previous.allowLoopback ||
+        state.allowedOrigins.join("\n") !== previous.allowedOrigins.join("\n")) {
       navigate(homeUrl(), null);
     } else {
       setPopover();
     }
-    if (new URL(baseUrl).origin === allowedFrameOrigin) toast("站点地址已保存");
+    if (new URL(state.baseUrl).origin === allowedFrameOrigin) toast("站点设置已保存");
   } finally {
     byId("connect-save").disabled = byId("save").disabled = false;
   }
@@ -261,7 +278,7 @@ async function saveSettings(input: HTMLInputElement) {
 
 byId("home").onclick = () => {
   navigate(homeUrl(), null, true);
-  if (!baseUrl) siteInput.focus();
+  if (!state.baseUrl) siteInput.focus();
 };
 byId<HTMLFormElement>("jump").onsubmit = event => {
   event.preventDefault();
@@ -330,11 +347,11 @@ async function start() {
     syncTheme(app.getHostContext());
     updateActions();
     if (navigation) return;
-    const state = stateSchema.parse(await callTool("app_get_state"));
+    const initial = stateSchema.parse(await callTool("app_get_state"));
     // A host tool result can arrive while the initial state request is in flight.
     if (navigation) return;
-    baseUrl = state.baseUrl ? normalizeBaseUrl(state.baseUrl) : "";
-    history = state.history;
+    if (initial.baseUrl) initial.baseUrl = normalizeBaseUrl(initial.baseUrl, initial);
+    state = initial;
     navigate(homeUrl(), null);
   } catch (error) {
     if (!navigation) navigate(homeUrl(), null);
